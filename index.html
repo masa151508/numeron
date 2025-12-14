@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Numeron Game (ヌメロン)</title>
+    <!-- Tailwind CSS CDNをロード -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Interフォントを使用 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc; /* ライトグレーの背景 */
+        }
+        /* カスタムスタイル */
+        .game-card {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transition: transform 0.3s ease;
+        }
+        .game-card:hover {
+            transform: translateY(-2px);
+        }
+        .btn-primary {
+            transition: all 0.15s ease;
+        }
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.5);
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+            box-shadow: none;
+        }
+        /* 数字が入力されたインプットフィールドのスタイル調整 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        /* モバイル向けに履歴テーブルのフォントサイズを調整 */
+        #history-body tr > td:first-child,
+        #history-body tr > td:nth-child(2),
+        #history-body tr > td:nth-child(3) {
+            font-size: 0.875rem; /* sm:text-base */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="app" class="w-full max-w-lg mx-auto">
+        <div class="game-card bg-white p-6 sm:p-8 rounded-xl border border-gray-200">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-center text-gray-800 mb-2">ヌメロン</h1>
+            <p class="text-center text-gray-500 mb-6 text-sm">3桁の重複しない数字を当てよう！</p>
+
+            <!-- ゲーム説明エリア -->
+            <div class="bg-blue-50 p-4 rounded-lg mb-6 border-l-4 border-blue-500">
+                <h2 class="text-lg font-semibold text-blue-800 mb-2">ルール説明</h2>
+                <ul class="text-sm text-blue-700 space-y-1 list-disc list-inside">
+                    <li>**EAT (イート):** 数字と位置が**両方**合っている。</li>
+                    <li>**BITE (バイト):** 数字は合っているが、位置が**違う**。</li>
+                    <li>例: 正解が<span class="font-mono bg-blue-100 px-1 rounded">123</span>、予想が<span class="font-mono bg-blue-100 px-1 rounded">134</span>の場合 → <span class="font-bold">1 EAT, 1 BITE</span>。</li>
+                    <li><span class="font-bold text-red-600">3 EAT</span>でゲームクリア！</li>
+                </ul>
+            </div>
+
+            <!-- 入力フォームとボタン -->
+            <div id="guess-form" class="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4 mb-6">
+                <input type="number" id="guess-input" placeholder="3桁の数字を入力 (例: 123)" maxlength="3"
+                       class="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-lg text-center"
+                       oninput="this.value=this.value.slice(0,3)">
+                <button id="guess-button" onclick="handleGuess()"
+                        class="btn-primary w-full sm:w-auto px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 disabled:bg-blue-300">
+                    予想する
+                </button>
+            </div>
+            
+            <!-- ステータスメッセージエリア -->
+            <div id="message-box" class="min-h-12 flex items-center justify-center mb-4 p-3 rounded-lg text-center text-sm font-medium">
+                ゲーム開始！3桁の数字を当てましょう。
+            </div>
+
+            <!-- 履歴表示エリア -->
+            <h2 class="text-xl font-semibold text-gray-700 mb-3 border-b pb-1">予想履歴 (<span id="guess-count">0</span> 回)</h2>
+            <div class="overflow-x-auto rounded-lg border border-gray-200">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">予想</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-green-600 uppercase tracking-wider">EAT</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-yellow-600 uppercase tracking-wider">BITE</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-body" class="bg-white divide-y divide-gray-100">
+                        <!-- 履歴がここに追加されます -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- リセットボタン -->
+            <div class="mt-6 text-center">
+                <button onclick="startGame()"
+                        class="px-4 py-2 bg-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-300 transition duration-150">
+                    ゲームをリセット
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // グローバル変数
+        let SECRET_NUMBER = '';
+        let GUESS_HISTORY = [];
+        let IS_GAME_OVER = false;
+
+        // HTML要素
+        const guessInput = document.getElementById('guess-input');
+        const guessButton = document.getElementById('guess-button');
+        const historyBody = document.getElementById('history-body');
+        const messageBox = document.getElementById('message-box');
+        const guessCountDisplay = document.getElementById('guess-count');
+
+        const MAX_RETRIES = 5;
+        const INITIAL_BACKOFF = 500; // 500ms
+
+        /**
+         * 0から9までの重複しない3桁の数字をランダムに生成します。
+         * @returns {string} 3桁の秘密の数字 (例: "084")
+         */
+        function generateSecretNumber() {
+            const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+            // Fisher-Yates shuffle
+            for (let i = digits.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [digits[i], digits[j]] = [digits[j], digits[i]];
+            }
+            // 最初の3つの数字を結合
+            return digits.slice(0, 3).join('');
+        }
+
+        /**
+         * 予想と正解を比較し、EATとBITEの数を計算します。
+         * @param {string} guess ユーザーの予想 (3桁)
+         * @param {string} secret 正解の数字 (3桁)
+         * @returns {{eat: number, bite: number}} EATとBITEの数
+         */
+        function checkGuess(guess, secret) {
+            let eat = 0;
+            let bite = 0;
+
+            for (let i = 0; i < 3; i++) {
+                const guessDigit = guess[i];
+                const secretDigit = secret[i];
+
+                if (guessDigit === secretDigit) {
+                    // 数字も位置も合っている -> EAT
+                    eat++;
+                } else if (secret.includes(guessDigit)) {
+                    // 数字は合っているが、位置が違う -> BITE
+                    bite++;
+                }
+            }
+            return { eat, bite };
+        }
+
+        /**
+         * 予想の入力値を検証します。
+         * @param {string} input ユーザーの入力値
+         * @returns {string|null} エラーメッセージ、または検証成功ならnull
+         */
+        function validateInput(input) {
+            if (input.length !== 3) {
+                return "3桁の数字を入力してください。";
+            }
+            if (!/^\d{3}$/.test(input)) {
+                return "数字のみを入力してください。";
+            }
+            // 重複チェック
+            const uniqueDigits = new Set(input.split(''));
+            if (uniqueDigits.size !== 3) {
+                return "重複しない3桁の数字を入力してください。";
+            }
+            return null; // 検証成功
+        }
+
+        /**
+         * 予想を処理し、ゲームの状態を更新します。
+         */
+        function handleGuess() {
+            if (IS_GAME_OVER) {
+                setMessage('ゲームは終了しています。「リセット」ボタンで新しいゲームを開始してください。', 'bg-yellow-100 text-yellow-800');
+                return;
+            }
+
+            const guess = guessInput.value.trim();
+            const validationError = validateInput(guess);
+
+            if (validationError) {
+                setMessage(validationError, 'bg-red-100 text-red-800');
+                return;
+            }
+
+            // EAT/BITEの計算
+            const { eat, bite } = checkGuess(guess, SECRET_NUMBER);
+
+            // 履歴に追加
+            GUESS_HISTORY.push({ guess, eat, bite });
+            
+            // 履歴の表示を更新
+            updateHistoryDisplay();
+
+            // 結果判定
+            if (eat === 3) {
+                // ゲームクリア
+                IS_GAME_OVER = true;
+                setMessage(`🎉 正解です！${GUESS_HISTORY.length}回でクリアしました！正解: ${SECRET_NUMBER}`, 'bg-green-100 text-green-800');
+                guessButton.disabled = true;
+            } else {
+                // ゲーム継続
+                setMessage(`予想: ${guess} → ${eat} EAT, ${bite} BITE. 次の予想をどうぞ。`, 'bg-blue-100 text-blue-800');
+            }
+
+            // 入力欄をクリア
+            guessInput.value = '';
+            guessInput.focus();
+        }
+
+        /**
+         * 予想履歴をテーブルに描画します。
+         */
+        function updateHistoryDisplay() {
+            historyBody.innerHTML = '';
+            GUESS_HISTORY.forEach((entry, index) => {
+                const row = historyBody.insertRow(0); // 最新の予想を一番上に表示
+                row.className = 'hover:bg-gray-50';
+
+                // 予想回数を表示
+                const cellGuess = row.insertCell();
+                cellGuess.className = 'px-3 py-2 whitespace-nowrap text-sm font-medium text-gray-900';
+                cellGuess.innerHTML = `<span class="inline-block w-4 text-gray-400 mr-2">${GUESS_HISTORY.length - index}</span> ${entry.guess}`;
+
+                // EATを表示
+                const cellEat = row.insertCell();
+                cellEat.className = 'px-3 py-2 whitespace-nowrap text-sm font-bold text-green-600';
+                cellEat.textContent = entry.eat;
+
+                // BITEを表示
+                const cellBite = row.insertCell();
+                cellBite.className = 'px-3 py-2 whitespace-nowrap text-sm font-bold text-yellow-600';
+                cellBite.textContent = entry.bite;
+            });
+            guessCountDisplay.textContent = GUESS_HISTORY.length;
+        }
+
+        /**
+         * メッセージボックスの内容とスタイルを更新します。
+         * @param {string} text 表示するメッセージ
+         * @param {string} styleClass Tailwind CSSのクラス (例: 'bg-red-100 text-red-800')
+         */
+        function setMessage(text, styleClass) {
+            messageBox.className = `min-h-12 flex items-center justify-center mb-4 p-3 rounded-lg text-center text-sm font-medium ${styleClass}`;
+            messageBox.textContent = text;
+        }
+
+        /**
+         * 新しいゲームを開始します。
+         */
+        function startGame() {
+            SECRET_NUMBER = generateSecretNumber();
+            GUESS_HISTORY = [];
+            IS_GAME_OVER = false;
+
+            historyBody.innerHTML = ''; // 履歴をクリア
+            guessInput.value = ''; // 入力欄をクリア
+            guessButton.disabled = false;
+            guessCountDisplay.textContent = 0;
+            
+            setMessage('新しいゲームが開始されました。3桁の重複しない数字を予想してください！', 'bg-blue-50 text-gray-700');
+            guessInput.focus();
+
+            // デバッグ用 (本番環境では削除またはコメントアウト)
+            // console.log("SECRET_NUMBER:", SECRET_NUMBER); 
+        }
+
+        // Enterキーで予想を送信する機能
+        guessInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault(); // フォーム送信を防ぐ
+                handleGuess();
+            }
+        });
+
+        // アプリケーション起動
+        window.onload = startGame;
+
+    </script>
+</body>
+</html>
